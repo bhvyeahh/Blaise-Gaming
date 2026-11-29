@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { DM_Sans, Fraunces } from "next/font/google";
 import "./globals.css";
 import BetaAnalytics from "@/components/BetaAnalytics";
 import { SITE_URL } from "@/lib/beta";
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+const bodyFont = DM_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const displayFont = Fraunces({ subsets: ["latin"], variable: "--font-editorial", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -15,5 +16,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{children: React.ReactNode}>) {
-  return <html lang="en" data-scroll-behavior="smooth"><body className={jakarta.variable}>{children}<BetaAnalytics /></body></html>;
+  return <html lang="en"><body className={`${bodyFont.variable} ${displayFont.variable}`}>{children}<BetaAnalytics /></body></html>;
 }
