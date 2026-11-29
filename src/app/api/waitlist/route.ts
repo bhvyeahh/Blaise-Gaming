@@ -4,7 +4,10 @@ import { Resend } from "resend";
 import { createHash } from "node:crypto";
 import { readWaitlistEmail, WaitlistInputError } from "@/lib/waitlist-input";
 
+import { EMAIL_UPDATES_ENABLED } from "@/lib/beta";
+
 export async function POST(req: Request) {
+  if (!EMAIL_UPDATES_ENABLED) return NextResponse.json({ error: "Email updates are currently paused. You can still play for free." }, { status: 503 });
   try {
     const email = await readWaitlistEmail(req);
     const key = process.env.RESEND_API_KEY;
@@ -18,7 +21,7 @@ export async function POST(req: Request) {
     const delivery = await resend.emails.send({
       from: "BanterBox <hello@layoutory.in>", 
       to: email,
-      subject: "You're on the list 🚗💨",
+      subject: "Welcome to the BanterBox beta ✳",
       html: `
         <!DOCTYPE html>
         <html>
@@ -46,9 +49,9 @@ export async function POST(req: Request) {
                       
                       <p style="margin: 0 0 16px; font-size: 16px; color: #52525b; line-height: 1.6;">Hey there,</p>
                       
-                      <p style="margin: 0 0 16px; font-size: 16px; color: #52525b; line-height: 1.6;">You are officially on the waitlist. We are dropping the ultimate trending couples games webapp in just a few days.</p>
+                      <p style="margin: 0 0 16px; font-size: 16px; color: #52525b; line-height: 1.6;">You are on the list for optional BanterBox beta updates. Our free multiplayer games are now open.</p>
                       
-                      <p style="margin: 0 0 32px; font-size: 16px; color: #52525b; line-height: 1.6;">Keep an eye on your inbox. We'll send you an exclusive early-access link the second we go live.</p>
+                      <p style="margin: 0 0 32px; font-size: 16px; color: #52525b; line-height: 1.6;">Play now at <a href="https://banterbox.vercel.app/play">banterbox.vercel.app/play</a>. To stop receiving updates, reply to this email or contact hello@layoutory.in.</p>
                       
                       <p style="margin: 0 0 4px; font-size: 16px; color: #52525b; line-height: 1.6;">Cheers,</p>
                       <p style="margin: 0; font-size: 16px; color: #18181b; font-weight: 600;">The BanterBox Team</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EMAIL_UPDATES_ENABLED } from "@/lib/beta";
 import { FormEvent, useEffect, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
@@ -68,7 +69,7 @@ export default function Home() {
 
   const signup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim() || status === "loading") return;
+    if (!EMAIL_UPDATES_ENABLED || !email.trim() || status === "loading") return;
     setStatus("loading");
     setStatusText("");
     try {
@@ -77,9 +78,10 @@ export default function Home() {
         body: JSON.stringify({ email: email.trim() }),
       });
       const body = await response.json().catch(() => ({}));
+      if (response.status === 429) throw new Error("Too many requests. Please wait a few minutes before trying again.");
       if (!response.ok) throw new Error(body.error || "Couldn't sign you up right now.");
       setStatus("success");
-      setStatusText("You're on the list. We'll email you when the beta is ready!");
+      setStatusText("You're on the list for beta updates. You can play now!");
       setEmail("");
     } catch (err) {
       setStatus("error");
@@ -97,7 +99,7 @@ export default function Home() {
       <div className="noise" aria-hidden="true" />
       <div className="announcement">
         <span className="announcement-dot" />
-        YOUR NEW FAVORITE GAME NIGHT IS IN THE MAKING
+        THE PUBLIC BETA IS OPEN • FREE TO PLAY
         <span className="announcement-star">✳</span>
       </div>
 
@@ -111,20 +113,20 @@ export default function Home() {
             <a href="#how" onClick={() => setMenuOpen(false)}>HOW IT WORKS</a>
             <a href="#about" onClick={() => setMenuOpen(false)}>THE VIBE</a>
           </nav>
-          <button className="nav-cta" onClick={() => scrollTo("early-access")}>GET EARLY ACCESS <ArrowUpRight size={17} /></button>
+          <Link className="nav-cta" href="/play">PLAY NOW <ArrowUpRight size={17} /></Link>
           <button className="menu-button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>{menuOpen ? <Minus /> : <span>☰</span>}</button>
         </div>
       </header>
 
       <section className="hero shell" aria-labelledby="hero-title">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-dot" /> THE INTERNET'S NEXT GAME NIGHT <Sparkles size={13} /></div>
+          <div className="eyebrow"><span className="eyebrow-dot" /> YOUR NEW FAVORITE GAME NIGHT <Sparkles size={13} /></div>
           <h1 id="hero-title">TWO PLAYERS.<br /><span className="hero-line"><span className="hero-accent">ZERO</span> CHILL<span className="hero-period">.</span></span></h1>
           <p className="hero-description">Ridiculously fun mini-games for you and your favorite person. Same couch or different time zones. <strong>Just send a link and let the chaos begin.</strong></p>
           <div className="hero-actions">
-            <Link href="/play" className="btn btn-playclub">EXPLORE PLAYCLUB <ArrowUpRight size={18}/></Link>
-            <button className="btn btn-dark" onClick={() => scrollTo("demo")}>TRY A GAME <Play size={16} fill="currentColor" /></button>
-            <button className="btn btn-outline" onClick={() => scrollTo("early-access")}>JOIN THE WAITLIST <ArrowUpRight size={17} /></button>
+            <Link href="/play" className="btn btn-playclub">PLAY FREE WITH A FRIEND <ArrowUpRight size={18}/></Link>
+            <button className="btn btn-dark" onClick={() => scrollTo("demo")}>TRY SOLO <Play size={16} fill="currentColor" /></button>
+            <Link className="btn btn-outline" href="/play/lobby?join=1">JOIN A ROOM <ArrowUpRight size={17} /></Link>
           </div>
           <div className="hero-footnote"><span className="mini-avatars"><span>☺</span><span>✳</span><span>★</span></span><span>BUILT FOR TWO. MADE FOR LAUGHS.</span></div>
         </div>
@@ -152,7 +154,7 @@ export default function Home() {
         <div className="shell">
           <div className="section-heading centered"><span className="section-kicker">01 / PLAY BEFORE YOU BELIEVE</span><h2 id="demo-title">Don't just read about it.<br /><em>Play a round.</em></h2><p>Here's a little taste of BanterBox. Take on the computer and see if you can crack its secret number.</p></div>
           <div className="demo-layout">
-            <div className="demo-intro"><div className="demo-side-icon">#</div><span className="pill-label">SOLO PREVIEW</span><h3>Guess the<br /><i>number.</i></h3><p>The computer has picked a secret number from 1–100. You've got seven guesses to figure it out. We'll tell you whether to go higher or lower.</p><div className="demo-mini-note"><CircleHelp size={18} /><span>This is a single-player demo. Two-player rooms are planned for the full game.</span></div><div className="demo-decoration">↗</div></div>
+            <div className="demo-intro"><div className="demo-side-icon">#</div><span className="pill-label">SOLO PREVIEW</span><h3>Guess the<br /><i>number.</i></h3><p>The computer has picked a secret number from 1–100. You've got seven guesses to figure it out. We'll tell you whether to go higher or lower.</p><div className="demo-mini-note"><CircleHelp size={18} /><span>This is a single-player demo. Want a real opponent? Open Playclub and invite a friend.</span></div><div className="demo-decoration">↗</div></div>
             <div className="game-shell">
               <div className="game-top"><div className="game-brand"><span className="live-dot" /> BANTERBOX ARCADE</div><span>SOLO MODE ✳</span></div>
               <div className="game-core"><div className="game-meta"><span>GAME 001 / GUESS THE NUMBER</span><span>VS. COMPUTER <span className="game-status-dot" /></span></div>
@@ -167,7 +169,7 @@ export default function Home() {
               <div className="game-bottom"><span><LockKeyhole size={14} /> NO SIGNUP NEEDED</span><span>JUST FOR FUN ✳</span></div>
             </div>
           </div>
-          <div className="demo-cta">Imagine playing this with your favorite person, live. <button onClick={() => scrollTo("early-access")}>GET INVITED <ArrowUpRight size={17}/></button></div>
+          <div className="demo-cta">Imagine playing this with your favorite person, live. <Link className="bb-inline-play" href="/play/lobby?game=number-rush">PLAY TOGETHER <ArrowUpRight size={17}/></Link></div>
         </div>
       </section>
 
@@ -177,9 +179,9 @@ export default function Home() {
 
       <section className="vibe-section" id="about"><div className="shell vibe-inner"><div className="vibe-symbol">☺</div><div className="vibe-text"><span className="section-kicker">04 / WHY WE'RE MAKING THIS</span><h2>Because “wyd?”<br />is getting <em>old.</em></h2><p>Long-distance date? Same couch, different screens? Just bored together? BanterBox is for turning ordinary moments into ridiculously memorable ones.</p><span className="vibe-stamp"><Heart size={16} fill="currentColor" /> MADE FOR YOUR FAVORITE HUMAN</span></div></div></section>
 
-      <section className="section access-section" id="early-access"><div className="shell"><div className="access-panel"><div className="access-decoration decoration-top">✳</div><div className="access-decoration decoration-bottom">★</div><div className="eyebrow access-eyebrow"><span className="eyebrow-dot" /> THE INVITE LIST IS OPEN</div><h2>Wanna be<br /><em>player one?</em></h2><p>We're building BanterBox one great game at a time. Join the waitlist to get beta updates and first dibs when multiplayer opens.</p><form className="access-form" onSubmit={signup}><label className="sr-only" htmlFor="waitlist-email">Email address</label><Mail size={20} aria-hidden="true" /><input id="waitlist-email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={event => {setEmail(event.target.value); if(status === "error") setStatus("idle");}} disabled={status === "loading"} /><button type="submit" disabled={status === "loading"}>{status === "loading" ? "JOINING…" : status === "success" ? "JOINED!" : "COUNT ME IN"} <ArrowRight size={19}/></button></form><div aria-live="polite" className={`form-message ${status}`}>{statusText || "No spam, no fake launch countdowns. Just the good stuff."}</div><div className="access-pills"><span><Check size={14}/> EARLY GAME UPDATES</span><span><Check size={14}/> BETA INVITES</span><span><Check size={14}/> BEHIND THE SCENES</span></div></div></div></section>
+      <section className="section access-section" id="early-access"><div className="shell"><div className="access-panel"><div className="access-decoration decoration-top">✳</div><div className="access-decoration decoration-bottom">★</div><div className="eyebrow access-eyebrow"><span className="eyebrow-dot" /> BANTERBOX / OPEN BETA</div><h2>Ready for<br /><em>game night?</em></h2><p>Three games. No account required. Invite your favorite person, and tell us what we should build next.</p><div className="bb-beta-cta"><Link className="bb-release-action" href="/play">Play now ↗</Link><Link className="bb-beta-feedback" href="/feedback">Send feedback ↗</Link></div>{EMAIL_UPDATES_ENABLED && <><p className="bb-email-intro">Optional: subscribe to beta news by email. You can unsubscribe at any time.</p><form className="access-form" onSubmit={signup}><label className="sr-only" htmlFor="waitlist-email">Email address</label><Mail size={20} aria-hidden="true" /><input id="waitlist-email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={event => {setEmail(event.target.value); if(status === "error") setStatus("idle");}} disabled={status === "loading"} /><button type="submit" disabled={status === "loading"}>{status === "loading" ? "JOINING…" : status === "success" ? "JOINED!" : "COUNT ME IN"} <ArrowRight size={19}/></button></form><div aria-live="polite" className={`form-message ${status}`}>{statusText || "By subscribing, you agree to receive beta updates."}</div><Link className="bb-beta-feedback" href="/privacy">How we use your email</Link></>}<div className="access-pills"><span><Check size={14}/> FREE TO PLAY</span><span><Check size={14}/> PRIVATE ROOMS</span><span><Check size={14}/> NO ACCOUNT REQUIRED</span></div></div></div></section>
 
-      <footer className="footer"><div className="shell"><div className="footer-main"><div><a className="wordmark footer-logo" href="#top">banter<span>box</span><span className="wordmark-mark">✳</span></a><p>Good games. Better company.<br/>Made for two, wherever you are.</p></div><div className="footer-links"><a href="#demo">PLAY DEMO <ChevronRight size={14}/></a><a href="#games">THE GAMES <ChevronRight size={14}/></a><a href="#early-access">EARLY ACCESS <ChevronRight size={14}/></a></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} BANTERBOX. MADE WITH ♥ AND A LITTLE CHAOS.</span><a href="#top">BACK TO TOP ↑</a></div></div></footer>
+      <footer className="footer"><div className="shell"><div className="footer-main"><div><a className="wordmark footer-logo" href="#top">banter<span>box</span><span className="wordmark-mark">✳</span></a><p>Good games. Better company.<br/>Made for two, wherever you are.</p></div><div className="footer-links"><a href="#demo">PLAY DEMO <ChevronRight size={14}/></a><a href="#games">THE GAMES <ChevronRight size={14}/></a><Link href="/feedback">FEEDBACK <ChevronRight size={14}/></Link><Link href="/privacy">PRIVACY <ChevronRight size={14}/></Link><Link href="/terms">TERMS <ChevronRight size={14}/></Link></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} BANTERBOX. MADE WITH ♥ AND A LITTLE CHAOS.</span><a href="#top">BACK TO TOP ↑</a></div></div></footer>
     </main>
   );
 }
