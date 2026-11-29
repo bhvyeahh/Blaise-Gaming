@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts"
   },
   "dependencies": {
     "@react-email/components": "^1.0.10",
@@ -15,7 +16,7 @@
     "framer-motion": "^12.38.0",
     "lenis": "^1.3.27",
     "lucide-react": "^0.577.0",
-    "next": "16.2.1",
+    "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^6.9.4",
@@ -28,7 +29,7 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.1",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
