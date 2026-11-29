@@ -7,16 +7,17 @@ const secretNumber=()=>{let n;do{n=crypto.getRandomValues(new Uint8Array(1))[0];
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const error=(message,status=400)=>json({error:message},status);
 async function body(req){
-  if(!req.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw Error('JSON required.');
+  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json') throw Error('JSON required.');
   if(!req.body)throw Error('Body required.');
   const reader=req.body.getReader();let size=0;const chunks=[];
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2048){await reader.cancel();throw Error('Request too large.');}chunks.push(value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-function originAllowed(req,env){const origin=req.headers.get('Origin');return origin&&env.ALLOWED_ORIGINS.split(',').map(x=>x.trim()).includes(origin);}
+function originAllowed(req,env){const origin=req.headers.get('Origin');return Boolean(origin&&typeof env.ALLOWED_ORIGINS==='string'&&env.ALLOWED_ORIGINS.split(',').map(x=>x.trim()).includes(origin));}
 function cors(res,origin){if(res.status===101)return res;const h=new Headers(res.headers);h.set('Access-Control-Allow-Origin',origin);h.set('Vary','Origin');return new Response(res.body,{status:res.status,headers:h});}
 export default {async fetch(req,env){
   const u=new URL(req.url),origin=req.headers.get('Origin');
+  if(u.pathname==='/health'&&req.method==='GET')return originAllowed(req,env)?cors(json({ok:true}),origin):json({ok:true});
   if(!originAllowed(req,env))return error('Origin not allowed.',403);
   if(req.method==='OPTIONS')return cors(new Response(null,{status:204,headers:{'Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'600'}}),origin);
   try{
@@ -25,7 +26,7 @@ export default {async fetch(req,env){
     const match=/^\/rooms\/([a-f0-9]{32})\/(join|socket)$/.exec(u.pathname);
     if(!creating&&(!match||!((match[2]==='join'&&req.method==='POST')||(match[2]==='socket'&&req.method==='GET'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'))))return cors(error('Not found.',404),origin);
     const limiter=creating?env.CREATE_LIMIT:env.ACCESS_LIMIT;
-    if(!(await limiter.limit({key:ip})).success)return cors(error('Too many requests. Try again shortly.',429),origin);
+    if(!(await limiter.limit({key:ip})).success)return cors(new Response(JSON.stringify({error:'Too many requests. Try again shortly.'}),{status:429,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'60'}}),origin);
     const id=creating?randomHex(16):match[1];
     const stub=env.ROOMS.get(env.ROOMS.idFromName(id));
     const target=new URL(`https://room.internal/${creating?'create':match[2]}`);target.searchParams.set('id',id);
@@ -61,8 +62,10 @@ export class GameRoom extends DurableObject {
       const protocols=(req.headers.get('Sec-WebSocket-Protocol')||'').split(',').map(x=>x.trim());
       if(protocols.length!==2||protocols[0]!=='banterbox.v1'||!TOKEN.test(protocols[1]))return error('Unauthorized.',401);
       const digest=await hash(protocols[1]);const seat=s.players.findIndex(p=>p?.tokenHash===digest);if(seat<0)return error('Unauthorized.',401);
+      const key=`seat:${seat}`, prior=await this.ctx.storage.get(key), connection=randomHex(16);
+      await this.ctx.storage.put(key,{window:prior?.window??Date.now(),count:prior?.count??0,lastReactionAt:prior?.lastReactionAt??null,connection});
       for(const w of this.ctx.getWebSockets()){if(w.deserializeAttachment()?.seat===seat){try{w.close(4001,'Connection replaced');}catch{}}}
-      const pair=new WebSocketPair();const [client,server]=Object.values(pair);this.ctx.acceptWebSocket(server);server.serializeAttachment({seat,window:Date.now(),count:0});this.broadcast(s);
+      const pair=new WebSocketPair();const [client,server]=Object.values(pair);this.ctx.acceptWebSocket(server);server.serializeAttachment({seat,connection});this.broadcast(s);
       return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':'banterbox.v1'}});
     }
     return error('Not found.',404);
@@ -70,15 +73,18 @@ export class GameRoom extends DurableObject {
   webSocketMessage(w,message){return this.serial(async()=>{
     if(w.readyState!==1)return;
     const a=w.deserializeAttachment();if(!a||![0,1].includes(a.seat)){w.close(1008,'Unauthorized');return;}
-    const now=Date.now();if(now-a.window>=10000){a.window=now;a.count=0;}a.count++;w.serializeAttachment(a);
-    if(a.count>30){w.close(1008,'Too many messages');return;}
+    const now=Date.now(),s=await this.current();if(!s){try{w.close(4004,'Room expired');}catch{}return;}
+    const key=`seat:${a.seat}`,quota=await this.ctx.storage.get(key);
+    if(!s.players[a.seat]||!quota||quota.connection!==a.connection){w.close(4001,'Connection replaced; reconnect');return;}
+    if(now-quota.window>=10000){quota.window=now;quota.count=0;}
+    if(quota.count>=30){w.close(1008,'Too many messages');return;}
+    quota.count++;await this.ctx.storage.put(key,quota);
     if(typeof message!=='string'||encoder.encode(message).length>1024){w.close(1009,'Invalid message size');return;}
     let action;try{action=parseAction(JSON.parse(message));}catch{}if(!action){this.send(w,{type:'ERROR',message:'Invalid action.'});return;}
-    const s=await this.current();if(!s){try{w.close(4004,'Room expired');}catch{}return;}
     if(action.type==='REACT'){
       if(!s.players[a.seat]||!this.connected().includes(1-a.seat))return;
-      if(a.lastReactionAt!==undefined&&now-a.lastReactionAt<1200){this.send(w,{type:'ERROR',message:'Give your reaction a moment.'});return;}
-      a.lastReactionAt=now;w.serializeAttachment(a);
+      if(quota.lastReactionAt!==null&&now-quota.lastReactionAt<1200){this.send(w,{type:'ERROR',message:'Give your reaction a moment.'});return;}
+      quota.lastReactionAt=now;await this.ctx.storage.put(key,quota);
       for(const peer of this.ctx.getWebSockets())this.send(peer,{type:'REACTION',seat:a.seat,reaction:action.reaction});
       return;
     }

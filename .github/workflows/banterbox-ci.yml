@@ -1,0 +1,66 @@
+name: BanterBox checks and development deploy
+on:
+  push:
+    branches: [develop/banterbox-mvp, main]
+  pull_request:
+    branches: [main, develop/banterbox-mvp]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            realtime-worker/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_REALTIME_URL: https://banterbox-realtime-dev.banterbox.workers.dev
+      - run: npm ci
+        working-directory: realtime-worker
+      - run: npm test
+        working-directory: realtime-worker
+      - run: npm run check:deploy
+        working-directory: realtime-worker
+  deploy-development:
+    needs: checks
+    if: github.ref == 'refs/heads/develop/banterbox-mvp' && github.event_name != 'pull_request' && vars.ENABLE_CF_DEV_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: banterbox-worker-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = 'workflow_dispatch' ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git diff --quiet "$BEFORE" HEAD -- realtime-worker/; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.deploy == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: realtime-worker/package-lock.json
+      - if: steps.changed.outputs.deploy == 'true'
+        run: npm ci
+        working-directory: realtime-worker
+      - if: steps.changed.outputs.deploy == 'true'
+        run: npm run deploy
+        working-directory: realtime-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
